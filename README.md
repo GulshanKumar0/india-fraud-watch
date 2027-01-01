@@ -1,4 +1,9 @@
-# India Fraud Watch · v10.1.2
+# India Fraud Watch · v10.1.3
+
+## v10.1.3 changes
+
+- Import an authorized local PhishTank online-valid.csv in Threat discovery & review, without an API key. Stop monitoring before importing; maximum 32 MB or 100,000 rows. Only valid unique URLs marked verified and online are eligible, and normal saved brand filters and official-domain exclusions apply. Manual evidence is distinguished from authenticated provider evidence and does not double-count the same PhishTank source. No file is sent to external providers during import.
+- After saving Sources & API settings, Source Health and the active-source count show enabled sources only. Disabling a source retains findings and credentials. Automatic PhishTank remains key-based.
 
 ## v10.1.2 hotfix
 
