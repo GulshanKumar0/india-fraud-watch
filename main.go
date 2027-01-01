@@ -30,8 +30,9 @@ import (
 
 //go:embed dashboard.html
 var dashboard string
-const version="10.1.1"
+const version="10.1.2"
 const maxBody=64<<20
+const openPhishFeedURL="https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt"
 type Brand struct { Name string `json:"name"`; Terms []string `json:"terms"`; Official []string `json:"official"` }
 type Config struct { Brands []Brand `json:"brands"`; Keys map[string]string `json:"keys"`; Enabled map[string]bool `json:"enabled"`; Interval int `json:"interval"`; Enrich bool `json:"enrich"`; Visual bool `json:"visual"`; ArchiveForms bool `json:"archiveForms"`; SocialOptIn bool `json:"socialOptIn"`; SocialTerms []SocialTerm `json:"socialTerms"`; TelegramChannels []string `json:"telegramChannels"`; FacebookPages []string `json:"facebookPages"`; AIOptIn bool `json:"aiOptIn"`; AIModel string `json:"aiModel"`; AlertOptIn bool `json:"alertOptIn"`; AlertChat string `json:"alertChat"` }
 type Finding struct { URL string `json:"url"`; Domain string `json:"domain"`; Brand string `json:"brand"`; Sources []string `json:"sources"`; Reasons []string `json:"reasons"`; Score int `json:"score"`; First string `json:"first"`; Last string `json:"last"`; Verification map[string]string `json:"verification"`; Status string `json:"status"` }
@@ -80,6 +81,7 @@ func newApp(dir string)*App{
  }else if !os.IsNotExist(e){a.readOnly=true;a.errs="Could not read local state; monitoring disabled."}
  if a.store.Findings==nil{a.store.Findings=map[string]Finding{}};if a.store.Health==nil{a.store.Health=map[string]Health{}};if a.store.LastFetch==nil{a.store.LastFetch=map[string]time.Time{}};if a.store.Config.Keys==nil{a.store.Config.Keys=map[string]string{}};if a.store.Config.Enabled==nil{a.store.Config.Enabled=defaults().Enabled};if a.store.APKs==nil{a.store.APKs=map[string]APKLead{}};if a.store.Infrastructure==nil{a.store.Infrastructure=map[string]InfraRecord{}};if len(a.store.Config.SocialTerms)==0{a.store.Config.SocialTerms=defaultSocialTerms()};if a.store.Breaches==nil{a.store.Breaches=map[string]BreachReport{}};if a.store.Cases==nil{a.store.Cases=map[string]CaseRecord{}};if a.store.Alerted==nil{a.store.Alerted=map[string]bool{}};if a.store.Config.AIModel==""{a.store.Config.AIModel="gpt-5-mini"};a.social=map[string]SocialLead{}
  if !a.readOnly{h:=a.store.Health[srcBreach];if strings.Contains(h.Detail,"provider returned HTTP 308")&&strings.Contains(h.Detail,"Provider: api-pro.ransomware.live (HTTPS)."){delete(a.store.LastFetch,srcBreach)}}
+ if !a.readOnly{h:=a.store.Health["OpenPhish"];if strings.Contains(h.Detail,"provider returned HTTP 302")&&!strings.Contains(h.Detail,"OpenPhish feed: raw.githubusercontent.com"){delete(a.store.LastFetch,"OpenPhish")}}
  t:=make([]byte,24);if _,e:=rand.Read(t);e!=nil{panic(e)};a.token=hex.EncodeToString(t);return a
 }
 func request(ctx context.Context,c *http.Client,method,endpoint string,body []byte,headers map[string]string)([]byte,int,error){
@@ -119,6 +121,9 @@ func (a *App) ingest(items []Item,src string,c Config)int{
  f.Last=now();f.Sources=appendOnce(f.Sources,src);f.Reasons=appendOnce(f.Reasons,reason);for _,r:=range domainSignals(h){f.Reasons=appendOnce(f.Reasons,r)};for _,r:=range pageSignals(raw){f.Reasons=appendOnce(f.Reasons,r)};if src=="crt.sh"{f.Reasons=appendOnce(f.Reasons,"Recent certificate record; not a confirmed phishing site");if f.Verification==nil{f.Verification=map[string]string{}};if i.CertificateDate!=""{prev:=f.Verification["TLS certificate date"];if prev==""||i.CertificateDate>prev{f.Verification["TLS certificate date"]=i.CertificateDate}}}else if src=="urlscan archive"{f.Reasons=appendOnce(f.Reasons,"Historical public page report; not a phishing verdict")}else{f.Reasons=appendOnce(f.Reasons,"Listed by "+src)};f.Score=score(f);a.store.Findings[raw]=f;n++
  };a.saveLocked();return n
 }
+func fetchOpenPhish(ctx context.Context,c *http.Client)([]Item,error){
+ b,e:=get(ctx,c,openPhishFeedURL);if e!=nil{return nil,fmt.Errorf("%w; OpenPhish feed: raw.githubusercontent.com",e)};return openPhish(b),nil
+}
 func openPhish(b []byte)[]Item{var out []Item;for _,l:=range strings.Split(string(b),"\n"){if strings.HasPrefix(strings.ToLower(strings.TrimSpace(l)),"http"){out=append(out,Item{URL:strings.TrimSpace(l)})}};return out}
 func phishTank(b []byte)([]Item,error){r:=bzip2.NewReader(bytes.NewReader(b));data,e:=io.ReadAll(io.LimitReader(r,maxBody+1));if e!=nil||len(data)>maxBody{return nil,errors.New("invalid or oversized PhishTank archive")};var x []struct{URL string `json:"url"`;Target string `json:"target"`};if e=json.Unmarshal(data,&x);e!=nil{return nil,errors.New("invalid PhishTank response")};out:=make([]Item,0,len(x));for _,v:=range x{out=append(out,Item{URL:v.URL,Target:v.Target})};return out,nil}
 func urlhaus(b []byte)([]Item,error){
@@ -144,7 +149,7 @@ func (a *App) scan(ctx context.Context,c Config){
   if !a.eligible(n,min){continue};a.health(n,"Running","Downloading provider data",0);a.fetched(n)
   var items []Item;var e error;var b []byte
   switch n{
-  case "OpenPhish": b,e=get(ctx,a.client,"https://openphish.com/feed.txt");if e==nil{items=openPhish(b)}
+  case "OpenPhish": items,e=fetchOpenPhish(ctx,a.client)
   case "PhishTank": b,e=get(ctx,a.client,"https://data.dev.phishtank.com/data/"+url.PathEscape(c.Keys[n])+"/online-valid.json.bz2");if e==nil{items,e=phishTank(b)}
   case "URLhaus": // handled after CT because provider list order
    downloadClient:=*a.client;downloadClient.Timeout=90*time.Second

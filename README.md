@@ -1,4 +1,8 @@
-# India Fraud Watch · v10.1.1
+# India Fraud Watch · v10.1.2
+
+## v10.1.2 hotfix
+
+- Download the OpenPhish Community Feed directly from its official HTTPS GitHub feed endpoint. No cross-host redirect exception or credential forwarding is introduced. Existing HTTP 302 failures are eligible for a fresh scan; the normal 12-hour feed interval remains.
 
 ## v10.1.1 hotfix
 
