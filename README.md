@@ -1,6 +1,6 @@
-# India Fraud Watch · v3.0.0
+# India Fraud Watch · v7.0.0
 
-A local, defensive banking impersonation intelligence prototype (combined V2 + V3) for Indian banks and payment services. Created for Gulshan Kumar.
+A local, defensive banking impersonation intelligence prototype (combined V4 + V5 + V7; V6 intentionally deferred) for Indian banks and payment services. Created for Gulshan Kumar.
 
 **Download:** [Windows releases](https://github.com/GulshanKumar0/india-fraud-watch/releases). The Windows executable is provided only after the build and tests pass.
 
@@ -40,11 +40,45 @@ The application never directly visits candidate websites or submits URLs for new
 - Expand **Visual intelligence** and add a genuine, non-sensitive PNG/JPEG reference for a configured brand (full-page screenshot or tightly cropped logo). Only a coarse RGB fingerprint remains locally.
 - For automatic checks, enable **Compare archived screenshots** in source settings. Up to ten historical screenshot comparisons are attempted per eligible archive cycle when a reference exists. Alternatively, select an existing finding and compare a local analyst-provided screenshot without sending it to anyone. No references or comparison images from local inputs are uploaded.
 - Page similarity and approximate logo tile comparison are coarse, uncalibrated visual signals; they are separate from the fraud risk score. Common layouts, different viewports and cropped images can cause false positives or negatives. No OCR, trained logo detection, live browsing, form interaction or credential entry is implemented.
-- State uses the same local directory. On the first V3 launch after V1, the app creates state.pre-v3.json before replacing state.json. Preserve the directory and back up the profile before replacing the executable. Unreadable state prevents new monitoring/writes.
+- State uses the same local directory. On the first V7 launch from an older version, the app creates state.pre-v7.json before replacing state.json. Preserve the directory and back up the profile before replacing the executable. Unreadable state prevents new monitoring/writes.
+
+## V4 — public social fraud intelligence
+
+- X recent search: use an **app-only** bearer token and eligible search entitlement; search up to four fraud phrases per batch, last seven days according to provider coverage. Require explicit unprotected author metadata. No user-account profiles or private messages retained.
+- Telegram: use a **dedicated** Telegram bot already added with permission to each configured public channel; enter usernames, not invitation links. Poll incoming channel posts only; no Telegram user session, history crawling or global search. Bot polling may conflict with existing webhook/other consumers; do not reuse a general-purpose bot. Unacknowledged Telegram updates are provider-limited.
+- Facebook: use an authorized Page-read token and numeric public Page IDs. Published posts without explicit public privacy markers are excluded. No global Facebook search, login automation, private profiles or groups.
+- Editable phrase lists for English, Hindi, Bengali and Assamese. Language identifies the configured phrase, not a person's language, location or nationality. India-context filter uses explicit India/payment/brand terms only.
+- Results include matched phrases, public post reference, timestamps and exact observed-domain overlap with existing findings. They are session-local (up to 500 leads, expired after 24 hours), not a persistent social-content database or exported dataset. No raw post text/author profile is stored. Only use platform APIs where terms and your organization authorize the use.
+
+## V5 — malicious APK intelligence
+
+- Enable **MalwareBazaar APK** with an authorized abuse.ch Auth-Key to query existing APK metadata (up to 100 recent records per eligible six-hour cycle), not malware binaries. The global feed is labeled separately from India-relevance indicators; name/tag matching is not proof that India was targeted.
+- Search by SHA-256, malware family, file name and tags. A local analyst can paste SHA-256 or select an existing APK up to 100 MB to compute SHA-256 in the browser. APK bytes are never uploaded or executed by this application.
+- Compare hashes with cached metadata; optional VirusTotal existing-file reputation requires its configured key, external verification enabled, and confirmation to send the hash only. No upload or new scan is submitted. Unknown hashes are not clean verdicts.
+- Separate CSV export includes hash/metadata/India signals; no download links or payloads.
+
+## V7 — infrastructure intelligence (V6 intentionally skipped)
+
+- Enable **Infrastructure DNS** and external verification opt-in to collect bounded passive A, AAAA, CNAME and NS records for existing non-benign candidate hostnames. Only public IPs are eligible for routing checks.
+- Optional **RIPEstat routing** checks up to two public IPs per host for announced prefixes, ASNs and holder names. ASN holder is not necessarily the actual hosting operator. It cannot identify an attacker.
+- Eight candidate hosts per eligible cycle, refreshed after 24 hours; existing DNS/routing observations remain local. Shared exact IP, CNAME or NS on two or more distinct candidate hosts in the preceding 48 hours are grouped. Common shared hosting/CDNs and nameservers are normal: no automatic attribution or increase to the fraud score.
+- New dashboard sections, source status, filters and CSV export. Existing V1–V3 URL evidence, reference fingerprints, keys and reviews are preserved, with a pre-upgrade backup.
+- No direct target connections, port scans, exploitation, data extraction or dark-web collection are included in this release.
+
+New connectors are disabled on upgrade until selected. Add eligible credentials and public sources in Source & API settings, opt in where required, save, then scan. Provider entitlement and rate limits apply.
+
+| Added source module | Access |
+|---|---|
+| [X recent search](https://docs.x.com/x-api/posts/search-recent-posts) | Authorized app-only bearer; eligible API plan |
+| [Telegram Bot API](https://core.telegram.org/bots/api) | Dedicated bot token and permitted public channels |
+| [Meta Page Published Posts](https://developers.facebook.com/docs/graph-api/reference/page/published_posts/) | Authorized Page token, public Page-read permissions |
+| [MalwareBazaar APK metadata](https://bazaar.abuse.ch/api/) | Auth-Key; license/terms apply |
+| [Google DNS over HTTPS](https://developers.google.com/speed/public-dns/docs/doh/json) | No key; explicit external verification opt-in |
+| [RIPEstat network info](https://stat.ripe.net/docs/data-api/api-endpoints/network-info) | No key; explicit opt-in |
 
 ## Scope and limitations
 
-The Windows executable is unsigned. Connected feed access depends on your licence, credentials, quotas and provider availability; do not use sensitive institutional keys without approval. Findings are leads, not proof of a crime. Verify configured allowlists before deployment. Live provider connectivity and detection accuracy have not been validated using production credentials. The app intentionally does not visit suspicious websites. Keep the app running and monitor provider health.
+The Windows executable is unsigned. Connected feed access depends on your licence, credentials, quotas and provider availability; do not use sensitive institutional keys without approval. Findings are leads, not proof of a crime. Verify configured allowlists before deployment. Live provider connectivity and detection accuracy have not been validated using production credentials. API setup may need approved public-content access or paid plans; the application does not bypass access controls. The app intentionally does not visit suspicious websites. Keep the app running and monitor provider health.
 
 ## Build from source
 
@@ -56,6 +90,6 @@ go run .
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o IndiaFraudWatch.exe .
 ```
 
-On Windows, `go build -o IndiaFraudWatch.exe .` builds natively. The source is organized into passive source adapters, classification, evidence storage, verification and a browser dashboard. V3 retains local JSON persistence rather than SQLite to eliminate dependencies for the cross-platform build. Upgrades will migrate to a versioned database as required.
+On Windows, `go build -o IndiaFraudWatch.exe .` builds natively. The source is organized into passive source adapters, classification, evidence storage, verification and a browser dashboard. V7 retains local JSON persistence rather than SQLite to eliminate dependencies for the cross-platform build. Upgrades will migrate to a versioned database as required.
 
 All rights reserved to Gulshan Kumar.

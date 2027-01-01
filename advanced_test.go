@@ -45,9 +45,9 @@ func TestMigration(t *testing.T){
  old:=`{"config":{"brands":[{"name":"Legacy","terms":["legacy"],"official":["legacy.example"]}],"keys":{"VirusTotal":"old-key"},"enabled":{"crt.sh":true},"interval":60,"enrich":false},"findings":{"https://sample.example/":{"url":"https://sample.example/","brand":"Legacy","status":"Reviewed: suspicious"}}}`
  os.WriteFile(filepath.Join(dir,"state.json"),[]byte(old),0600)
  a:=newApp(dir)
- got,e:=os.ReadFile(filepath.Join(dir,"state.pre-v3.json"));if e!=nil||string(got)!=old{t.Fatal("missing backup",e)}
+ got,e:=os.ReadFile(filepath.Join(dir,"state.pre-v7.json"));if e!=nil||string(got)!=old{t.Fatal("missing backup",e)}
  if a.store.Config.Keys["VirusTotal"]!="old-key"||a.store.Config.Enabled["urlscan archive"]||len(a.store.Findings)!=1||a.store.Findings["https://sample.example/"].Status!="Reviewed: suspicious"{t.Fatal("V1 migration lost data")}
- a.saveLocked();b:=newApp(dir);if b.store.Schema!=3||len(b.store.Findings)!=1{t.Fatal("V3 state not retained")}
+ a.saveLocked();b:=newApp(dir);if b.store.Schema!=7||len(b.store.Findings)!=1{t.Fatal("V7 state not retained")}
 }
 func TestVisualReferenceAndCompare(t *testing.T){
  im:=image.NewRGBA(image.Rect(0,0,48,48))

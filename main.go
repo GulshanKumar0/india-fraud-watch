@@ -30,16 +30,16 @@ import (
 
 //go:embed dashboard.html
 var dashboard string
-const version="3.0.0"
+const version="7.0.0"
 const maxBody=64<<20
 type Brand struct { Name string `json:"name"`; Terms []string `json:"terms"`; Official []string `json:"official"` }
-type Config struct { Brands []Brand `json:"brands"`; Keys map[string]string `json:"keys"`; Enabled map[string]bool `json:"enabled"`; Interval int `json:"interval"`; Enrich bool `json:"enrich"`; Visual bool `json:"visual"`; ArchiveForms bool `json:"archiveForms"` }
+type Config struct { Brands []Brand `json:"brands"`; Keys map[string]string `json:"keys"`; Enabled map[string]bool `json:"enabled"`; Interval int `json:"interval"`; Enrich bool `json:"enrich"`; Visual bool `json:"visual"`; ArchiveForms bool `json:"archiveForms"`; SocialOptIn bool `json:"socialOptIn"`; SocialTerms []SocialTerm `json:"socialTerms"`; TelegramChannels []string `json:"telegramChannels"`; FacebookPages []string `json:"facebookPages"` }
 type Finding struct { URL string `json:"url"`; Domain string `json:"domain"`; Brand string `json:"brand"`; Sources []string `json:"sources"`; Reasons []string `json:"reasons"`; Score int `json:"score"`; First string `json:"first"`; Last string `json:"last"`; Verification map[string]string `json:"verification"`; Status string `json:"status"` }
 type Health struct { State string `json:"state"`; Detail string `json:"detail"`; Last string `json:"last"`; Count int `json:"count"` }
-type Store struct { Config Config `json:"config"`; Findings map[string]Finding `json:"findings"`; Health map[string]Health `json:"health"`; LastRun string `json:"lastRun"`; LastFetch map[string]time.Time `json:"lastFetch"`; VTDay string `json:"vtDay"`; VTCount int `json:"vtCount"`; References []VisualReference `json:"references,omitempty"`; Schema int `json:"schema"` }
-type App struct { mu sync.Mutex; store Store; dir string; running bool; continuous bool; cancel context.CancelFunc; token string; client *http.Client; errs string; readOnly bool }
+type Store struct { Config Config `json:"config"`; Findings map[string]Finding `json:"findings"`; Health map[string]Health `json:"health"`; LastRun string `json:"lastRun"`; LastFetch map[string]time.Time `json:"lastFetch"`; VTDay string `json:"vtDay"`; VTCount int `json:"vtCount"`; References []VisualReference `json:"references,omitempty"`; Schema int `json:"schema"`; APKs map[string]APKLead `json:"apks,omitempty"`; Infrastructure map[string]InfraRecord `json:"infrastructure,omitempty"` }
+type App struct { mu sync.Mutex; store Store; dir string; running bool; continuous bool; cancel context.CancelFunc; token string; client *http.Client; errs string; readOnly bool; social map[string]SocialLead; telegramOffset int64 }
 type Item struct{ URL, Target, CertificateDate string }
-var names=[]string{"OpenPhish","PhishTank","crt.sh","URLhaus","RDAP","Google DNS","VirusTotal","Safe Browsing","urlscan archive"}
+var names=append([]string{"OpenPhish","PhishTank","crt.sh","URLhaus","RDAP","Google DNS","VirusTotal","Safe Browsing","urlscan archive"},featureSources...)
 func now()string{return time.Now().UTC().Format(time.RFC3339)}
 func defaults()Config{
  brands:=[]Brand{
@@ -60,10 +60,10 @@ func defaults()Config{
  {"BHIM",[]string{"bhimupi","bhim"},[]string{"bhimupi.org.in","npci.org.in"}},
  }
  enabled:=map[string]bool{};for _,n:=range names{enabled[n]=true}
- enabled["urlscan archive"]=false
- return Config{Brands:brands,Keys:map[string]string{},Enabled:enabled,Interval:60}
+ enabled["urlscan archive"]=false;for _,n:=range featureSources{enabled[n]=false}
+ return Config{Brands:brands,Keys:map[string]string{},Enabled:enabled,Interval:60,SocialTerms:defaultSocialTerms()}
 }
-func (a *App) saveLocked(){ if a.readOnly{return};a.store.Schema=3; b,e:=json.MarshalIndent(a.store,"","  ");if e==nil{p:=filepath.Join(a.dir,"state.json");e=os.WriteFile(p+".tmp",b,0600);if e==nil{e=os.Rename(p+".tmp",p)}};if e!=nil{a.errs="Local save failed: "+e.Error()}else{a.errs=""} }
+func (a *App) saveLocked(){ if a.readOnly{return};a.store.Schema=7; b,e:=json.MarshalIndent(a.store,"","  ");if e==nil{p:=filepath.Join(a.dir,"state.json");e=os.WriteFile(p+".tmp",b,0600);if e==nil{e=os.Rename(p+".tmp",p)}};if e!=nil{a.errs="Local save failed: "+e.Error()}else{a.errs=""} }
 func newApp(dir string)*App{
  os.MkdirAll(dir,0700); a:=&App{dir:dir,store:Store{Config:defaults(),Findings:map[string]Finding{},Health:map[string]Health{},LastFetch:map[string]time.Time{}},client:&http.Client{Timeout:25*time.Second,CheckRedirect:func(req *http.Request,via []*http.Request)error{if len(via)>3||req.URL.Scheme!="https"||req.URL.Hostname()!=via[0].URL.Hostname(){return http.ErrUseLastResponse};return nil}}}
  if b,e:=os.ReadFile(filepath.Join(dir,"state.json"));e==nil{
@@ -71,19 +71,19 @@ func newApp(dir string)*App{
    a.readOnly=true
    a.store=Store{Config:defaults(),Findings:map[string]Finding{},Health:map[string]Health{},LastFetch:map[string]time.Time{}}
    a.errs="Saved state could not be read. Read-only mode protects state.json; restore a valid backup before monitoring."
-  }else if a.store.Schema<3 {
-   backup:=filepath.Join(dir,"state.pre-v3.json")
+  }else if a.store.Schema<7 {
+   backup:=filepath.Join(dir,"state.pre-v7.json")
    file,err:=os.OpenFile(backup,os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600)
    if err==nil {_,err=file.Write(b);closeErr:=file.Close();if err==nil{err=closeErr};if err!=nil{os.Remove(backup)}}else if os.IsExist(err){err=nil}
    if err!=nil{a.readOnly=true;a.errs="Could not create pre-upgrade backup; monitoring is disabled to protect existing data."}
   }
  }else if !os.IsNotExist(e){a.readOnly=true;a.errs="Could not read local state; monitoring disabled."}
- if a.store.Findings==nil{a.store.Findings=map[string]Finding{}};if a.store.Health==nil{a.store.Health=map[string]Health{}};if a.store.LastFetch==nil{a.store.LastFetch=map[string]time.Time{}};if a.store.Config.Keys==nil{a.store.Config.Keys=map[string]string{}};if a.store.Config.Enabled==nil{a.store.Config.Enabled=defaults().Enabled}
+ if a.store.Findings==nil{a.store.Findings=map[string]Finding{}};if a.store.Health==nil{a.store.Health=map[string]Health{}};if a.store.LastFetch==nil{a.store.LastFetch=map[string]time.Time{}};if a.store.Config.Keys==nil{a.store.Config.Keys=map[string]string{}};if a.store.Config.Enabled==nil{a.store.Config.Enabled=defaults().Enabled};if a.store.APKs==nil{a.store.APKs=map[string]APKLead{}};if a.store.Infrastructure==nil{a.store.Infrastructure=map[string]InfraRecord{}};if len(a.store.Config.SocialTerms)==0{a.store.Config.SocialTerms=defaultSocialTerms()};a.social=map[string]SocialLead{}
  t:=make([]byte,24);if _,e:=rand.Read(t);e!=nil{panic(e)};a.token=hex.EncodeToString(t);return a
 }
 func request(ctx context.Context,c *http.Client,method,endpoint string,body []byte,headers map[string]string)([]byte,int,error){
  req,e:=http.NewRequestWithContext(ctx,method,endpoint,bytes.NewReader(body));if e!=nil{return nil,0,errors.New("invalid provider request")}
- req.Header.Set("User-Agent","IndiaFraudWatch/3.0 defensive research");for k,v:=range headers{req.Header.Set(k,v)}
+ req.Header.Set("User-Agent","IndiaFraudWatch/7.0 defensive research");for k,v:=range headers{req.Header.Set(k,v)}
  resp,e:=c.Do(req);if e!=nil{if ctx.Err()!=nil{return nil,0,ctx.Err()};return nil,0,errors.New("provider connection failed or timed out")}
  defer resp.Body.Close();if resp.StatusCode<200||resp.StatusCode>=300{return nil,resp.StatusCode,fmt.Errorf("provider returned HTTP %d",resp.StatusCode)}
  b,e:=io.ReadAll(io.LimitReader(resp.Body,maxBody+1));if e!=nil{return nil,resp.StatusCode,errors.New("provider response read failed")};if len(b)>maxBody{return nil,resp.StatusCode,errors.New("provider response exceeded 64 MB limit")};return b,resp.StatusCode,nil
@@ -133,8 +133,9 @@ func (a *App) health(n,state,detail string,count int){a.mu.Lock();defer a.mu.Unl
 func pause(ctx context.Context,d time.Duration)bool{select{case <-ctx.Done():return false;case <-time.After(d):return true}}
 func (a *App) eligible(n string,interval time.Duration)bool{a.mu.Lock();defer a.mu.Unlock();return time.Since(a.store.LastFetch[n])>=interval}
 func (a *App) fetched(n string){a.mu.Lock();defer a.mu.Unlock();a.store.LastFetch[n]=time.Now();a.saveLocked()}
-func keyNeeded(n string)bool{return n=="PhishTank"||n=="URLhaus"||n=="VirusTotal"||n=="Safe Browsing"||n=="urlscan archive"}
+func keyNeeded(n string)bool{return n=="PhishTank"||n=="URLhaus"||n=="VirusTotal"||n=="Safe Browsing"||n=="urlscan archive"||n==srcX||n==srcTelegram||n==srcFacebook||n==srcAPK}
 func (a *App) scan(ctx context.Context,c Config){
+ a.scanSocial(ctx,c);a.scanAPK(ctx,c);if ctx.Err()!=nil{return}
  for _,n:=range names[:4]{
   if ctx.Err()!=nil{return};if !c.Enabled[n]{a.health(n,"Disabled","Disabled in settings",0);continue};if keyNeeded(n)&&c.Keys[n]==""{a.health(n,"Key required","Enter a provider key in Settings",0);continue}
   min:=time.Hour;if n=="OpenPhish"{min=12*time.Hour};if n=="URLhaus"{min=5*time.Minute};if n=="crt.sh"{min=6*time.Hour}
@@ -162,6 +163,7 @@ func (a *App) scan(ctx context.Context,c Config){
   if e!=nil{a.health(n,"Error",e.Error(),0);continue};if len(items)==0{a.health(n,"Partial","No parseable URLs received; verify provider response",0);continue}
   count:=a.ingest(items,n,c);a.health(n,"Connected",fmt.Sprintf("%d URLs parsed; %d brand matches",len(items),count),count)
  }
+ a.scanInfra(ctx,c)
  a.scanArchive(ctx,c)
  a.enrich(ctx,c)
 }
@@ -214,13 +216,13 @@ func writeJSON(w http.ResponseWriter,status int,v any){w.Header().Set("Content-T
 func (a *App) handler()http.Handler{
  mux:=http.NewServeMux()
  mux.HandleFunc("/",func(w http.ResponseWriter,r *http.Request){if r.URL.Path!="/"{http.NotFound(w,r);return};w.Header().Set("Content-Type","text/html; charset=utf-8");io.WriteString(w,strings.ReplaceAll(dashboard,"__SESSION_TOKEN__",a.token))})
- mux.HandleFunc("/api/state",func(w http.ResponseWriter,r *http.Request){a.mu.Lock();defer a.mu.Unlock();var fs []Finding;for _,f:=range a.store.Findings{f.URL=defang(f.URL);f.Domain=defang(f.Domain);fs=append(fs,f)};sort.Slice(fs,func(i,j int)bool{if fs[i].Score==fs[j].Score{return fs[i].Last>fs[j].Last};return fs[i].Score>fs[j].Score});if fs==nil{fs=[]Finding{}};c:=a.store.Config;c.Keys=map[string]string{};for k,v:=range a.store.Config.Keys{if v!=""{c.Keys[k]="configured"}};writeJSON(w,200,map[string]any{"findings":fs,"health":a.store.Health,"config":c,"running":a.running,"continuous":a.continuous,"lastRun":a.store.LastRun,"error":a.errs,"sources":names,"readOnly":a.readOnly,"references":a.referenceSummariesLocked()})})
+ mux.HandleFunc("/api/state",func(w http.ResponseWriter,r *http.Request){a.mu.Lock();defer a.mu.Unlock();var fs []Finding;for _,f:=range a.store.Findings{f.URL=defang(f.URL);f.Domain=defang(f.Domain);fs=append(fs,f)};sort.Slice(fs,func(i,j int)bool{if fs[i].Score==fs[j].Score{return fs[i].Last>fs[j].Last};return fs[i].Score>fs[j].Score});if fs==nil{fs=[]Finding{}};c:=a.store.Config;c.Keys=map[string]string{};for k,v:=range a.store.Config.Keys{if v!=""{c.Keys[k]="configured"}};infrastructure,clusters:=a.infraSummaryLocked();writeJSON(w,200,map[string]any{"social":a.socialSummaryLocked(),"apks":a.apkSummaryLocked(),"infrastructure":infrastructure,"clusters":clusters,"findings":fs,"health":a.store.Health,"config":c,"running":a.running,"continuous":a.continuous,"lastRun":a.store.LastRun,"error":a.errs,"sources":names,"readOnly":a.readOnly,"references":a.referenceSummariesLocked()})})
  mux.HandleFunc("/api/start",func(w http.ResponseWriter,r *http.Request){var x struct{Continuous bool};json.NewDecoder(r.Body).Decode(&x);writeJSON(w,200,map[string]bool{"started":a.start(x.Continuous)})})
  mux.HandleFunc("/api/stop",func(w http.ResponseWriter,r *http.Request){a.stop();writeJSON(w,200,map[string]bool{"stopping":true})})
- mux.HandleFunc("/api/config",func(w http.ResponseWriter,r *http.Request){var c Config;if json.NewDecoder(r.Body).Decode(&c)!=nil||c.Interval<15||c.Interval>1440||len(c.Brands)==0||len(c.Brands)>30{writeJSON(w,400,map[string]string{"error":"Enter 1–30 brands and interval 15–1440 minutes."});return};for _,b:=range c.Brands{if strings.TrimSpace(b.Name)==""||len(b.Terms)==0||len(b.Terms)>10||len(b.Official)>20{writeJSON(w,400,map[string]string{"error":"Each brand needs a name and 1–10 terms, up to 20 official domains."});return}};a.mu.Lock();defer a.mu.Unlock();if a.readOnly{writeJSON(w,409,map[string]string{"error":"Read-only: restore a valid local state first."});return};if a.running{writeJSON(w,409,map[string]string{"error":"Stop monitoring before changing settings."});return};if c.Keys==nil{c.Keys=map[string]string{}};for _,k:=range names{if c.Keys[k]=="configured"{c.Keys[k]=a.store.Config.Keys[k]}};a.store.Config=c;a.saveLocked();writeJSON(w,200,map[string]bool{"saved":true})})
+ mux.HandleFunc("/api/config",func(w http.ResponseWriter,r *http.Request){var c Config;if json.NewDecoder(r.Body).Decode(&c)!=nil||c.Interval<15||c.Interval>1440||len(c.Brands)==0||len(c.Brands)>30{writeJSON(w,400,map[string]string{"error":"Enter 1–30 brands and interval 15–1440 minutes."});return};for _,b:=range c.Brands{if strings.TrimSpace(b.Name)==""||len(b.Terms)==0||len(b.Terms)>10||len(b.Official)>20{writeJSON(w,400,map[string]string{"error":"Each brand needs a name and 1–10 terms, up to 20 official domains."});return}};if e:=validateIntelligenceConfig(&c);e!=nil{writeJSON(w,400,map[string]string{"error":e.Error()});return};a.mu.Lock();defer a.mu.Unlock();if a.readOnly{writeJSON(w,409,map[string]string{"error":"Read-only: restore a valid local state first."});return};if a.running{writeJSON(w,409,map[string]string{"error":"Stop monitoring before changing settings."});return};if c.Keys==nil{c.Keys=map[string]string{}};for _,k:=range names{if c.Keys[k]=="configured"{c.Keys[k]=a.store.Config.Keys[k]}};if c.Keys[srcTelegram]!=a.store.Config.Keys[srcTelegram]{a.telegramOffset=0};a.social=map[string]SocialLead{};a.store.Config=c;a.saveLocked();writeJSON(w,200,map[string]bool{"saved":true})})
  mux.HandleFunc("/api/review",func(w http.ResponseWriter,r *http.Request){var x struct{URL,Status string};json.NewDecoder(r.Body).Decode(&x);if x.Status!="Needs review"&&x.Status!="Reviewed: suspicious"&&x.Status!="Reviewed: benign"{writeJSON(w,400,map[string]string{"error":"Invalid status"});return};a.mu.Lock();defer a.mu.Unlock();if a.readOnly{writeJSON(w,409,map[string]string{"error":"State is read-only."});return};for k,f:=range a.store.Findings{if defang(k)==x.URL{f.Status=x.Status;a.store.Findings[k]=f;a.saveLocked();writeJSON(w,200,map[string]bool{"saved":true});return}};writeJSON(w,404,map[string]string{"error":"Not found"})})
  mux.HandleFunc("/api/export",func(w http.ResponseWriter,r *http.Request){a.mu.Lock();defer a.mu.Unlock();w.Header().Set("Content-Type","text/csv; charset=utf-8");w.Header().Set("Content-Disposition","attachment; filename=india-fraud-watch.csv");cw:=csv.NewWriter(w);cw.Write([]string{"Defanged URL","Domain","Brand","Sources","Score","First seen UTC","Last seen UTC","Status","Signals","Evidence"});for _,f:=range a.store.Findings{ev,_:=json.Marshal(f.Verification);row:=[]string{defang(f.URL),defang(f.Domain),f.Brand,strings.Join(f.Sources,"; "),strconv.Itoa(f.Score),f.First,f.Last,f.Status,strings.Join(f.Reasons,"; "),string(ev)};for i:=range row{row[i]=sanitizeCSV(row[i])};cw.Write(row)};cw.Flush()})
- a.registerVisualRoutes(mux)
+ a.registerVisualRoutes(mux);a.registerAPKRoute(mux)
  mux.HandleFunc("/api/shutdown",func(w http.ResponseWriter,r *http.Request){a.stop();writeJSON(w,200,map[string]bool{"shutdown":true});go func(){time.Sleep(500*time.Millisecond);os.Exit(0)}()})
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("X-Frame-Options","DENY");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline' 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");host,_,e:=net.SplitHostPort(r.Host);if e!=nil||host!="127.0.0.1"{http.Error(w,"Local access only",403);return};if strings.HasPrefix(r.URL.Path,"/api/"){if r.Header.Get("X-Local-Token")!=a.token{http.Error(w,"Session token required",403);return};if r.URL.Path!="/api/state"&&r.URL.Path!="/api/export"&&r.Method!="POST"{http.Error(w,"POST required",405);return};limit:=int64(1<<20);if r.URL.Path=="/api/visual/reference"||r.URL.Path=="/api/visual/compare"{limit=12<<20};r.Body=http.MaxBytesReader(w,r.Body,limit)};mux.ServeHTTP(w,r)})
 }
