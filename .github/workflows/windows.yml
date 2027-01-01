@@ -1,5 +1,10 @@
 name: Windows build
 on:
+  push:
+    branches: [main, upgrade-v3]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,3 +32,22 @@ jobs:
           path: |
             IndiaFraudWatch.exe
             SHA256SUMS.txt
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: IndiaFraudWatch-Windows
+      - name: Publish V3 release (only after successful tests)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v3.0.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; assets are not overwritten."
+          else
+            gh release create v3.0.0 IndiaFraudWatch.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "India Fraud Watch v3.0.0" --notes "Combined V2 and V3: observed-domain typo detection, RDAP registration monitoring, historical public urlscan metadata, local page/logo comparison, and V1 state migration. Unsigned Windows x64 build. Live provider access requires authorized credentials and validation."
+          fi

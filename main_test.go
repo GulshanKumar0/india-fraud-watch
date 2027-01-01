@@ -20,7 +20,7 @@ func TestClassify(t *testing.T) {
  {"https://127.0.0.1/sbi","",false},
  {"javascript:alert(1)","",false},
  {"https://abc.example/possible","",false},
- } {_,_,_,got:=classify(Item{tc.u,tc.target},b);if got!=tc.want{t.Errorf("%s: got %v want %v",tc.u,got,tc.want)}}
+ } {_,_,_,got:=classify(Item{URL:tc.u,Target:tc.target},b);if got!=tc.want{t.Errorf("%s: got %v want %v",tc.u,got,tc.want)}}
 }
 func TestDedupAndRedaction(t *testing.T){
  a:=newApp(t.TempDir());c:=defaults()

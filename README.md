@@ -1,6 +1,6 @@
-# India Fraud Watch · v1.0.0
+# India Fraud Watch · v3.0.0
 
-A local, defensive banking impersonation intelligence prototype for Indian banks and payment services. Created for Gulshan Kumar.
+A local, defensive banking impersonation intelligence prototype (combined V2 + V3) for Indian banks and payment services. Created for Gulshan Kumar.
 
 **Download:** [Windows releases](https://github.com/GulshanKumar0/india-fraud-watch/releases). The Windows executable is provided only after the build and tests pass.
 
@@ -8,9 +8,9 @@ A local, defensive banking impersonation intelligence prototype for Indian banks
 
 1. Download `IndiaFraudWatch.exe` from the latest release (Windows x64). Compare its SHA-256 with `SHA256SUMS.txt`. The prototype is unsigned; confirm the file's source before using it.
 2. Run it. A local dashboard opens on 127.0.0.1 (port 8766, or a free port if occupied). Keep the app running during monitoring.
-3. Expand **Sources & API settings**. Review the brand terms and official-domain exclusions. Enable only providers that you are authorized to use. Add keys for PhishTank, URLhaus, VirusTotal and Safe Browsing if you have permitted access.
+3. Expand **Sources & API settings**. Review the brand terms and official-domain exclusions. Enable only providers that you are authorized to use. Add keys for providers you may use. To enable historical public urlscan reports, explicitly check its source and configure an authorized key. Enable RDAP enrichment to check registration dates.
 4. Click **Scan once** or **Start monitoring**. No manual candidate URLs are necessary. Source health shows pending, configured, connected, partial, failed or missing-key status.
-5. Examine defanged candidates, evidence and risk scores. Mark review status; export a CSV. **Stop** interrupts a scan. **Exit application** terminates the local service.
+5. Examine defanged candidates, evidence, recent registration results, archived page reports and risk scores. Mark review status; export a CSV. **Stop** interrupts a scan. **Exit application** terminates the local service.
 
 ## Data sources
 
@@ -23,13 +23,28 @@ A local, defensive banking impersonation intelligence prototype for Indian banks
 | [RDAP](https://rdap.org/) | Domain registration data | Public lookup; may fail for subdomains |
 | [Google DNS](https://developers.google.com/speed/public-dns/docs/doh/json) | DNS resolution metadata | No key |
 | [VirusTotal](https://docs.virustotal.com/reference/public-vs-premium-api) | Existing URL report, never submits for scan | API key; usage restrictions |
+| [urlscan archive](https://docs.urlscan.io/pages/search-api-reference) | Historical public scan search and optional archived screenshots, never scan submission | Authorized API key; opt-in |
 | [Safe Browsing](https://developers.google.com/safe-browsing/v4/) | Threat list check | API key; eligible non-commercial use |
 
-The application never fetches candidate website contents. It fetches only provider feeds and (if enabled) passive provider lookups. External verification is opt-in because it shares indicators with providers. Provider access terms and current quotas apply; free access is not necessarily authorized for organizational or government deployments. API keys are stored in the local profile in plain text in V1; do not use sensitive institutional credentials without approval. No keys or findings are included in this repository.
+The application never directly visits candidate websites or submits URLs for new scans. It fetches provider feeds, optional passive provider lookups and, when enabled, historical public urlscan screenshot images. It does not fetch HTML, scripts, or files from candidate sites. External verification is opt-in because it shares indicators with providers. Provider access terms and current quotas apply; free access is not necessarily authorized for organizational or government deployments. API keys are stored in the local profile in plain text in V1; do not use sensitive institutional credentials without approval. No keys or findings are included in this repository.
+
+## V2 — advanced domain monitoring
+
+- Observed domains are matched against editable brand terms, official-domain exclusions, and one-character edit/transposition similarity for longer brand terms. Only already-discovered indicators are checked; no speculative hostnames are enumerated or probed.
+- CT searches cover up to two distinct terms per configured brand, recent certificate dates are recorded, and opt-in RDAP checks look for confirmed registration dates on matching host/parent records. Registration and certificate dates are separate. This is not a comprehensive newly registered domain feed; RDAP can be unavailable, and its parent-domain logic is bounded rather than a complete public suffix implementation.
+- New evidence filters for observed lookalikes, recent registration, archive reports, login/payment wording and visual comparison.
+
+## V3 — website impersonation intelligence
+
+- Enable the **urlscan archive** connector with an authorized API key to search existing public reports. It checks brand-related page titles and records the archived observation date and UUID. Login/verification and payment wording are lexical signals, not evidence that an actual form exists. Archive coverage is incomplete.
+- Expand **Visual intelligence** and add a genuine, non-sensitive PNG/JPEG reference for a configured brand (full-page screenshot or tightly cropped logo). Only a coarse RGB fingerprint remains locally.
+- For automatic checks, enable **Compare archived screenshots** in source settings. Up to ten historical screenshot comparisons are attempted per eligible archive cycle when a reference exists. Alternatively, select an existing finding and compare a local analyst-provided screenshot without sending it to anyone. No references or comparison images from local inputs are uploaded.
+- Page similarity and approximate logo tile comparison are coarse, uncalibrated visual signals; they are separate from the fraud risk score. Common layouts, different viewports and cropped images can cause false positives or negatives. No OCR, trained logo detection, live browsing, form interaction or credential entry is implemented.
+- State uses the same local directory. On the first V3 launch after V1, the app creates state.pre-v3.json before replacing state.json. Preserve the directory and back up the profile before replacing the executable. Unreadable state prevents new monitoring/writes.
 
 ## Scope and limitations
 
-V1 has 15 default editable brands, automatic collection, basic term-based India relevance filtering, recent-certificate lookup, evidence scoring, review status, CSV export, source health, scan controls and local persistence. Risk scores are heuristic, not probabilities or proof of crime. The default allowlist is illustrative; verify official domains before deployment. Some phishing URLs will be missed, particularly unrelated hostnames, compromised legitimate sites and novel misspellings. Certificate dates are not domain registration dates. CT queries are best-effort and limited to one term per brand per cycle. DNS resolution is not a safety verdict. No live provider integration has been demonstrated in the build environment.
+The Windows executable is unsigned. Connected feed access depends on your licence, credentials, quotas and provider availability; do not use sensitive institutional keys without approval. Findings are leads, not proof of a crime. Verify configured allowlists before deployment. Live provider connectivity and detection accuracy have not been validated using production credentials. The app intentionally does not visit suspicious websites. Keep the app running and monitor provider health.
 
 ## Build from source
 
@@ -41,6 +56,6 @@ go run .
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o IndiaFraudWatch.exe .
 ```
 
-On Windows, `go build -o IndiaFraudWatch.exe .` builds natively. The source is organized into passive source adapters, classification, evidence storage, verification and a browser dashboard. V1 uses local JSON persistence rather than SQLite to eliminate dependencies for the cross-platform build. Upgrades will migrate to a versioned database as required.
+On Windows, `go build -o IndiaFraudWatch.exe .` builds natively. The source is organized into passive source adapters, classification, evidence storage, verification and a browser dashboard. V3 retains local JSON persistence rather than SQLite to eliminate dependencies for the cross-platform build. Upgrades will migrate to a versioned database as required.
 
 All rights reserved to Gulshan Kumar.
