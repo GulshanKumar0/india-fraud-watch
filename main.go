@@ -30,7 +30,7 @@ import (
 
 //go:embed dashboard.html
 var dashboard string
-const version="10.1.3"
+const version="10.1.4"
 const maxBody=64<<20
 const openPhishFeedURL="https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt"
 type Brand struct { Name string `json:"name"`; Terms []string `json:"terms"`; Official []string `json:"official"` }
@@ -154,9 +154,8 @@ func (a *App) scan(ctx context.Context,c Config){
   switch n{
   case "OpenPhish": items,e=fetchOpenPhish(ctx,a.client)
   case "PhishTank": b,e=get(ctx,a.client,"https://data.dev.phishtank.com/data/"+url.PathEscape(c.Keys[n])+"/online-valid.json.bz2");if e==nil{items,e=phishTank(b)}
-  case "URLhaus": // handled after CT because provider list order
-   downloadClient:=*a.client;downloadClient.Timeout=90*time.Second
-   b,e=get(ctx,&downloadClient,"https://urlhaus-api.abuse.ch/v2/files/exports/"+url.PathEscape(c.Keys[n])+"/recent.csv");if e==nil{items,e=urlhaus(b)}
+  case "URLhaus":
+   a.scanURLhaus(ctx,c);continue
   case "crt.sh":
    success:=0;failed:=0
    // Search up to two distinct brand terms per brand; no typo permutations.

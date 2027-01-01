@@ -1,4 +1,9 @@
-# India Fraud Watch · v10.1.3
+# India Fraud Watch · v10.1.4
+
+## v10.1.4 changes
+
+- URLhaus now downloads its authorized HTTPS CSV feed into a temporary local file with a 180-second request timeout and a 256 MiB response limit, then parses incrementally. Only matching unique brand candidates are retained, subject to the existing local limit. ZIP CSV exports are also supported within a 256 MiB expansion limit. Temporary files are removed after normal completion or failure.
+- Source Health shows received MiB, progress when the response size is known, parsed URL rows and retained brand matches. Interrupted or failed transfers do not import incomplete data. Retry on the next eligible scan at the existing minimum five-minute interval. Other provider limits and credentials are unchanged.
 
 ## v10.1.3 changes
 

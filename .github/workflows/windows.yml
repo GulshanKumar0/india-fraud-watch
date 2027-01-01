@@ -46,8 +46,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v10.1.3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view v10.1.4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; assets are not overwritten."
           else
-            gh release create v10.1.3 IndiaFraudWatch.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "India Fraud Watch v10.1.3" --notes "Local PhishTank CSV import with brand filtering, deduplication and explicit manual evidence; Source Health and active count show saved enabled sources only. Existing connectors, credentials and schema-10 state retained. Unsigned Windows x64 build. Live provider access requires authorized credentials and validation."
+            gh release create v10.1.4 IndiaFraudWatch.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "India Fraud Watch v10.1.4" --notes "URLhaus feed-specific 256 MiB limit and 180-second download timeout; bounded temporary-file streaming, incremental CSV parsing, progress and retry diagnostics. Existing connectors, credentials and schema-10 state retained. Unsigned Windows x64 build. Live provider access requires authorized credentials and validation."
           fi
