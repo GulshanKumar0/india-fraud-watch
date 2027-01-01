@@ -3,6 +3,8 @@ package main
 import (
  "context"
  "encoding/json"
+ "errors"
+ "io"
  "net/http"
  "os"
  "path/filepath"
@@ -35,4 +37,16 @@ func TestV1011RejectDowngrade(t *testing.T){
  a:=newApp(t.TempDir());original,_:=http.NewRequest("GET","https://api-pro.ransomware.live/victims/",nil)
  downgrade,_:=http.NewRequest("GET","http://api-pro.ransomware.live/victims/",nil)
  if a.client.CheckRedirect(downgrade,[]*http.Request{original})!=http.ErrUseLastResponse{t.Fatal("HTTPS downgrade permitted")}
+}
+
+
+func TestV1011ReadDiagnostics(t *testing.T){
+ for _,tc:=range []struct{err error;want string}{
+  {context.DeadlineExceeded,"timed out"},
+  {io.ErrUnexpectedEOF,"ended before"},
+  {context.Canceled,"cancelled"},
+  {errors.New("private-key-fixture"),"read failed"},
+ } {
+  got:=providerReadError(tc.err).Error();if !strings.Contains(got,tc.want)||strings.Contains(got,"private-key-fixture"){t.Fatal(got)}
+ }
 }

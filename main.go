@@ -87,7 +87,7 @@ func request(ctx context.Context,c *http.Client,method,endpoint string,body []by
  req.Header.Set("User-Agent","IndiaFraudWatch/"+version+" defensive research");for k,v:=range headers{req.Header.Set(k,v)}
  resp,e:=c.Do(req);if e!=nil{if ctx.Err()!=nil{return nil,0,ctx.Err()};return nil,0,providerConnectionError(e)}
  defer resp.Body.Close();if resp.StatusCode<200||resp.StatusCode>=300{return nil,resp.StatusCode,providerHTTPError(resp.StatusCode)}
- b,e:=io.ReadAll(io.LimitReader(resp.Body,maxBody+1));if e!=nil{return nil,resp.StatusCode,errors.New("provider response read failed")};if len(b)>maxBody{return nil,resp.StatusCode,errors.New("provider response exceeded 64 MB limit")};return b,resp.StatusCode,nil
+ b,e:=io.ReadAll(io.LimitReader(resp.Body,maxBody+1));if e!=nil{return nil,resp.StatusCode,providerReadError(e)};if len(b)>maxBody{return nil,resp.StatusCode,errors.New("provider response exceeded 64 MB limit")};return b,resp.StatusCode,nil
 }
 func get(ctx context.Context,c *http.Client,u string)([]byte,error){b,_,e:=request(ctx,c,"GET",u,nil,nil);return b,e}
 func validURL(input string)(string,string,bool){
@@ -147,7 +147,8 @@ func (a *App) scan(ctx context.Context,c Config){
   case "OpenPhish": b,e=get(ctx,a.client,"https://openphish.com/feed.txt");if e==nil{items=openPhish(b)}
   case "PhishTank": b,e=get(ctx,a.client,"https://data.dev.phishtank.com/data/"+url.PathEscape(c.Keys[n])+"/online-valid.json.bz2");if e==nil{items,e=phishTank(b)}
   case "URLhaus": // handled after CT because provider list order
-   b,e=get(ctx,a.client,"https://urlhaus-api.abuse.ch/v2/files/exports/"+url.PathEscape(c.Keys[n])+"/recent.csv");if e==nil{items,e=urlhaus(b)}
+   downloadClient:=*a.client;downloadClient.Timeout=90*time.Second
+   b,e=get(ctx,&downloadClient,"https://urlhaus-api.abuse.ch/v2/files/exports/"+url.PathEscape(c.Keys[n])+"/recent.csv");if e==nil{items,e=urlhaus(b)}
   case "crt.sh":
    success:=0;failed:=0
    // Search up to two distinct brand terms per brand; no typo permutations.

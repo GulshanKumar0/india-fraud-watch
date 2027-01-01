@@ -3,6 +3,7 @@
 ## v10.1.1 hotfix
 
 - Use the canonical HTTPS Ransomware.live `/victims/` endpoint with trailing slash; do not follow insecure HTTP redirects. A stored v10.1.0 HTTP 308 failure is eligible for one fresh scan without waiting for its old cooldown.
+- URLhaus keeps its documented HTTPS feed and five-minute minimum interval, with a 90-second total download timeout and clearer interrupted-download diagnostics (the 64 MB bound remains).
 
 ## v10.1 changes
 

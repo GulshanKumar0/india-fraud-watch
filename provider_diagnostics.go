@@ -6,6 +6,7 @@ import (
  "crypto/x509"
  "errors"
  "fmt"
+ "io"
  "net"
  "net/http"
  "strings"
@@ -63,4 +64,21 @@ func providerHTTPError(code int) error {
  }
  if detail==""{return fmt.Errorf("provider returned HTTP %d",code)}
  return fmt.Errorf("provider returned HTTP %d: %s",code,detail)
+}
+
+
+// Keep download errors actionable without exposing the request URL (some
+// providers include their API key in that URL).
+func providerReadError(err error) error {
+ var timeout net.Error
+ switch{
+ case errors.Is(err,context.Canceled):
+  return errors.New("provider response read cancelled")
+ case errors.Is(err,context.DeadlineExceeded),errors.As(err,&timeout)&&timeout.Timeout():
+  return errors.New("provider response read timed out; check connection and retry at the next source interval")
+ case errors.Is(err,io.ErrUnexpectedEOF):
+  return errors.New("provider response ended before the download completed; retry at the next source interval")
+ default:
+  return errors.New("provider response read failed; download interrupted or invalid; check connection and retry at the next source interval")
+ }
 }
