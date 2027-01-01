@@ -7,6 +7,7 @@ import (
  "encoding/json"
  "errors"
  "fmt"
+ "html"
  "image"
  "image/color"
  _ "image/jpeg"
@@ -124,7 +125,7 @@ func (a *App) scanArchive(ctx context.Context,c Config){
  if c.Keys[n]==""{a.health(n,"Key required","Enter an authorized urlscan API key",0);return}
  if !a.eligible(n,6*time.Hour){return}
  a.health(n,"Running","Searching historical public page reports",0);a.fetched(n)
- good,bad,matches,checked,visualFailures:=0,0,0,0,0
+ good,bad,matches,checked,visualFailures,formsChecked,formsFailed:=0,0,0,0,0,0,0
  headers:=map[string]string{"api-key":c.Keys[n]}
  seen:=map[string]bool{}
  for _,b:=range c.Brands{
@@ -155,11 +156,21 @@ func (a *App) scanArchive(ctx context.Context,c Config){
     if err!=nil{visualFailures++}
    }
    a.recordArchive(raw,s,visual)
+   if formsChecked<10 && c.ArchiveForms && a.needsArchiveForm(raw,s.UUID,s.Time){
+    formsChecked++
+    data,_,err:=request(ctx,a.client,"GET","https://urlscan.io/dom/"+s.UUID+"/",nil,headers)
+    if err==nil{
+     var summary string
+     summary,err=archivedFormSummary(data)
+     if err==nil{a.recordArchiveForm(raw,s,summary)}
+    }
+    if err!=nil{formsFailed++}
+   }
   }
   if !pause(ctx,2*time.Second){return}
  }
- detail:=fmt.Sprintf("%d queries succeeded, %d failed; %d matching reports; %d archived image checks (%d failed)",good,bad,matches,checked,visualFailures)
- state:="Connected";if good==0&&bad>0{state="Error"}else if bad>0||visualFailures>0{state="Partial"}
+ detail:=fmt.Sprintf("%d queries succeeded, %d failed; %d matching reports; %d image checks (%d failed); %d form checks (%d failed)",good,bad,matches,checked,visualFailures,formsChecked,formsFailed)
+ state:="Connected";if good==0&&bad>0{state="Error"}else if bad>0||visualFailures>0||formsFailed>0{state="Partial"}
  a.health(n,state,detail,matches)
 }
 func (a *App) needsArchiveVisual(raw,uuid string)bool{
@@ -309,4 +320,38 @@ func (a *App) registerVisualRoutes(mux *http.ServeMux){
   f.Verification["Analyst comparison UTC"]=now();a.store.Findings[f.URL]=f;a.saveLocked()
   writeJSON(w,200,map[string]string{"result":result})
  })
+}
+
+// Parse bounded, historical DOM snapshots as inert text. No scripts are executed,
+// no forms submitted, and input values, form actions and raw HTML are discarded.
+// This is deliberately a conservative heuristic, not a general HTML parser.
+var excludedMarkup=regexp.MustCompile(`(?is)<!--.*?-->|<script\b[^>]*>.*?</script\s*>|<style\b[^>]*>.*?</style\s*>`)
+var formTag=regexp.MustCompile(`(?is)<(form|input|select|textarea)\b(?:[^>"']|"[^"]*"|'[^']*')*>`)
+var formAttr=regexp.MustCompile(`(?is)\s+(type|name|id|autocomplete)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
+func archivedFormSummary(data []byte)(string,error){
+ if len(data)==0||len(data)>2<<20{return "",errors.New("archive DOM is empty or exceeds 2 MB")}
+ doc:=excludedMarkup.ReplaceAllString(string(data),"")
+ if !strings.Contains(strings.ToLower(doc),"<html")&&!strings.Contains(strings.ToLower(doc),"<form"){return "",errors.New("response not recognized as archived HTML")}
+ forms,fields,password,otp,payment:=0,0,false,false,false
+ for _,tag:=range formTag.FindAllStringSubmatch(doc,5000){
+  if strings.EqualFold(tag[1],"form"){forms++;continue};fields++
+  for _,attr:=range formAttr.FindAllStringSubmatch(tag[0],20){
+   v:=strings.ToLower(html.UnescapeString(attr[2]+attr[3]+attr[4]))
+   k:=strings.ToLower(attr[1]);term:=compact(v)
+   if (k=="type"&&v=="password")||(k=="autocomplete"&&(v=="current-password"||v=="new-password")){password=true}
+   if term=="otp"||term=="onetimecode"||term=="verificationcode"{otp=true}
+   if strings.HasPrefix(v,"cc-")||term=="cardnumber"||term=="creditcardnumber"||term=="upiid"||term=="cvv"{payment=true}
+  }
+ }
+ return fmt.Sprintf("%d form tags; %d field tags; password field: %t; OTP field hint: %t; payment field hint: %t. Archived markup only; not a fraud verdict.",forms,fields,password,otp,payment),nil
+}
+func (a *App) needsArchiveForm(raw,uuid,date string)bool{
+ a.mu.Lock();defer a.mu.Unlock();f:=a.store.Findings[raw]
+ return f.Verification["Archived scan UUID"]==uuid&&f.Verification["Form archive UUID"]!=uuid
+}
+func (a *App) recordArchiveForm(raw string,s ArchivedScan,summary string){
+ a.mu.Lock();defer a.mu.Unlock()
+ f,ok:=a.store.Findings[raw];if !ok||f.Verification["Archived scan UUID"]!=s.UUID{return}
+ f.Verification["Archived form evidence"]=summary;f.Verification["Form archive UUID"]=s.UUID
+ a.store.Findings[raw]=f;a.saveLocked()
 }

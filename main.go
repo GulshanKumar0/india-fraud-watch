@@ -33,7 +33,7 @@ var dashboard string
 const version="3.0.0"
 const maxBody=64<<20
 type Brand struct { Name string `json:"name"`; Terms []string `json:"terms"`; Official []string `json:"official"` }
-type Config struct { Brands []Brand `json:"brands"`; Keys map[string]string `json:"keys"`; Enabled map[string]bool `json:"enabled"`; Interval int `json:"interval"`; Enrich bool `json:"enrich"`; Visual bool `json:"visual"` }
+type Config struct { Brands []Brand `json:"brands"`; Keys map[string]string `json:"keys"`; Enabled map[string]bool `json:"enabled"`; Interval int `json:"interval"`; Enrich bool `json:"enrich"`; Visual bool `json:"visual"`; ArchiveForms bool `json:"archiveForms"` }
 type Finding struct { URL string `json:"url"`; Domain string `json:"domain"`; Brand string `json:"brand"`; Sources []string `json:"sources"`; Reasons []string `json:"reasons"`; Score int `json:"score"`; First string `json:"first"`; Last string `json:"last"`; Verification map[string]string `json:"verification"`; Status string `json:"status"` }
 type Health struct { State string `json:"state"`; Detail string `json:"detail"`; Last string `json:"last"`; Count int `json:"count"` }
 type Store struct { Config Config `json:"config"`; Findings map[string]Finding `json:"findings"`; Health map[string]Health `json:"health"`; LastRun string `json:"lastRun"`; LastFetch map[string]time.Time `json:"lastFetch"`; VTDay string `json:"vtDay"`; VTCount int `json:"vtCount"`; References []VisualReference `json:"references,omitempty"`; Schema int `json:"schema"` }

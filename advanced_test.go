@@ -66,3 +66,7 @@ func TestVisualReferenceAndCompare(t *testing.T){
  if len(a.store.References)!=1||len(a.store.References[0].Pixels)!=pixelSide*pixelSide*3{t.Fatal("fingerprint not stored correctly")}
  if _,e:=decodeImage([]byte("not image"));e==nil{t.Fatal("non-image accepted")}
 }
+func TestArchivedFormSummary(t *testing.T){
+ data:=[]byte(`<html><script>var f='<input type="password">';</script><form action="https://fake.example"><input type="text" name="otp" value="123456"><input autocomplete="cc-number" value="secret"><input type="password" value="private"></form></html>`)
+ result,e:=archivedFormSummary(data);if e!=nil||!strings.Contains(result,"1 form tags; 3 field tags; password field: true; OTP field hint: true; payment field hint: true")||strings.Contains(result,"private")||strings.Contains(result,"123456"){t.Fatalf("%v %s",e,result)}
+}
