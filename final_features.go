@@ -136,12 +136,13 @@ func (a *App) scanBreaches(ctx context.Context,c Config){
  a.fetched(srcBreach);a.health(srcBreach,"Running","Collecting published Indian organization claims; no onion access",0)
  stamp:=time.Now().UTC();dates:=[]time.Time{stamp,time.Date(stamp.Year(),stamp.Month(),1,0,0,0,0,time.UTC).AddDate(0,-1,0)}
  good,bad,retained,financial:=0,0,0,0
+ failures:=[]string{}
  for _,d:=range dates{
   if ctx.Err()!=nil{return}
   q:=url.Values{"country":{"IN"},"year":{fmt.Sprint(d.Year())},"month":{fmt.Sprintf("%02d",d.Month())}}
   data,code,e:=request(ctx,a.client,"GET","https://api-pro.ransomware.live/victims?"+q.Encode(),nil,map[string]string{"X-API-KEY":c.Keys[srcBreach]})
-  if e!=nil{bad++;if code==401||code==403||code==429{break};continue}
-  records,e:=parseBreachReports(data);if e!=nil{bad++;continue};good++
+  if e!=nil{bad++;failures=append(failures,d.Format("2006-01")+": "+e.Error());if code==401||code==403||code==429||code==407{break};continue}
+  records,e:=parseBreachReports(data);if e!=nil{bad++;failures=append(failures,d.Format("2006-01")+": "+e.Error());continue};good++
   a.mu.Lock();if a.store.Breaches==nil{a.store.Breaches=map[string]BreachReport{}}
   for _,r:=range records{
    if _,ok:=a.store.Breaches[r.ID];!ok&&len(a.store.Breaches)>=5000{continue}
@@ -149,7 +150,9 @@ func (a *App) scanBreaches(ctx context.Context,c Config){
   };a.saveLocked();a.mu.Unlock()
  }
  state:="Connected";if good==0&&bad>0{state="Error"}else if bad>0{state="Partial"}
- a.health(srcBreach,state,fmt.Sprintf("%d month queries; %d failed; %d India claims seen; %d financial-sector term matches",good,bad,retained,financial),retained)
+ detail:=fmt.Sprintf("%d month queries succeeded; %d failed; %d India claims seen; %d financial-sector term matches",good,bad,retained,financial)
+ if len(failures)>0{detail+=". "+strings.Join(failures," | ")+". Provider: api-pro.ransomware.live (HTTPS). Scheduled retry after the 6-hour source interval."}
+ a.health(srcBreach,state,detail,retained)
 }
 func (a *App) breachSummaryLocked()[]BreachReport{
  rows:=[]BreachReport{};for _,v:=range a.store.Breaches{v.Domain=defang(v.Domain);v.Reference=defang(v.Reference);rows=append(rows,v)}

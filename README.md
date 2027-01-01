@@ -1,4 +1,10 @@
-# India Fraud Watch · v10.0.0
+# India Fraud Watch · v10.1.0
+
+## v10.1 changes
+
+- Search observed URLs and hostnames in either normal or defanged form, group matching URL evidence by hostname, and drill down to the matching candidates. This performs no direct website requests.
+- Distinguish DNS, TLS/certificate, timeout, redirect, proxy, HTTP status and invalid provider-response failures without displaying API keys or raw response bodies. Ransomware.live displays the failed month and source status in its own panel; API authentication and endpoint are unchanged.
+- Local storage remains schema 10; retain the same data directory and back it up before replacing the EXE.
 
 A local, defensive banking impersonation intelligence prototype (complete V1–V10 roadmap implementation) for Indian banks and payment services. Created for Gulshan Kumar.
 

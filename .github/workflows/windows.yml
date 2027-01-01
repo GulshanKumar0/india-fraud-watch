@@ -1,7 +1,7 @@
 name: Windows build
 on:
   push:
-    branches: [main, upgrade-v10]
+    branches: [main, upgrade-v10, upgrade-v10.1]
     paths-ignore:
       - 'docs/**'
       - 'README.md'
@@ -42,12 +42,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: IndiaFraudWatch-Windows
-      - name: Publish V10 release (only after successful tests)
+      - name: Publish v10.1 release (only after successful tests)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v10.0.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view v10.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; assets are not overwritten."
           else
-            gh release create v10.0.0 IndiaFraudWatch.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "India Fraud Watch v10.0.0" --notes "Complete roadmap: public reported breach intelligence, optional aggregate AI summaries, local investigation cases with printable PDF reports and snapshot hashes, aggregate Telegram alerts, numbered collapsible sections, cross-source correlation and verified local backup. Prior state migration included. Unsigned Windows x64 build. Live provider access requires authorized credentials and validation."
+            gh release create v10.1.0 IndiaFraudWatch.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "India Fraud Watch v10.1.0" --notes "Improved observed URL and hostname search and grouping; detailed monthly Ransomware.live HTTP, DNS, TLS and proxy diagnostics; existing schema-10 state and API authentication retained. Unsigned Windows x64 build. Live provider access requires authorized credentials and validation."
           fi
