@@ -1,4 +1,8 @@
-# India Fraud Watch · v10.1.0
+# India Fraud Watch · v10.1.1
+
+## v10.1.1 hotfix
+
+- Use the canonical HTTPS Ransomware.live `/victims/` endpoint with trailing slash; do not follow insecure HTTP redirects. A stored v10.1.0 HTTP 308 failure is eligible for one fresh scan without waiting for its old cooldown.
 
 ## v10.1 changes
 

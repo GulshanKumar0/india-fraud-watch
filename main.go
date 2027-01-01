@@ -30,7 +30,7 @@ import (
 
 //go:embed dashboard.html
 var dashboard string
-const version="10.1.0"
+const version="10.1.1"
 const maxBody=64<<20
 type Brand struct { Name string `json:"name"`; Terms []string `json:"terms"`; Official []string `json:"official"` }
 type Config struct { Brands []Brand `json:"brands"`; Keys map[string]string `json:"keys"`; Enabled map[string]bool `json:"enabled"`; Interval int `json:"interval"`; Enrich bool `json:"enrich"`; Visual bool `json:"visual"`; ArchiveForms bool `json:"archiveForms"`; SocialOptIn bool `json:"socialOptIn"`; SocialTerms []SocialTerm `json:"socialTerms"`; TelegramChannels []string `json:"telegramChannels"`; FacebookPages []string `json:"facebookPages"`; AIOptIn bool `json:"aiOptIn"`; AIModel string `json:"aiModel"`; AlertOptIn bool `json:"alertOptIn"`; AlertChat string `json:"alertChat"` }
@@ -79,6 +79,7 @@ func newApp(dir string)*App{
   }
  }else if !os.IsNotExist(e){a.readOnly=true;a.errs="Could not read local state; monitoring disabled."}
  if a.store.Findings==nil{a.store.Findings=map[string]Finding{}};if a.store.Health==nil{a.store.Health=map[string]Health{}};if a.store.LastFetch==nil{a.store.LastFetch=map[string]time.Time{}};if a.store.Config.Keys==nil{a.store.Config.Keys=map[string]string{}};if a.store.Config.Enabled==nil{a.store.Config.Enabled=defaults().Enabled};if a.store.APKs==nil{a.store.APKs=map[string]APKLead{}};if a.store.Infrastructure==nil{a.store.Infrastructure=map[string]InfraRecord{}};if len(a.store.Config.SocialTerms)==0{a.store.Config.SocialTerms=defaultSocialTerms()};if a.store.Breaches==nil{a.store.Breaches=map[string]BreachReport{}};if a.store.Cases==nil{a.store.Cases=map[string]CaseRecord{}};if a.store.Alerted==nil{a.store.Alerted=map[string]bool{}};if a.store.Config.AIModel==""{a.store.Config.AIModel="gpt-5-mini"};a.social=map[string]SocialLead{}
+ if !a.readOnly{h:=a.store.Health[srcBreach];if strings.Contains(h.Detail,"provider returned HTTP 308")&&strings.Contains(h.Detail,"Provider: api-pro.ransomware.live (HTTPS)."){delete(a.store.LastFetch,srcBreach)}}
  t:=make([]byte,24);if _,e:=rand.Read(t);e!=nil{panic(e)};a.token=hex.EncodeToString(t);return a
 }
 func request(ctx context.Context,c *http.Client,method,endpoint string,body []byte,headers map[string]string)([]byte,int,error){

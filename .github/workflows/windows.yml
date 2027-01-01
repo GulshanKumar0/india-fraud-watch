@@ -46,8 +46,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v10.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view v10.1.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; assets are not overwritten."
           else
-            gh release create v10.1.0 IndiaFraudWatch.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "India Fraud Watch v10.1.0" --notes "Improved observed URL and hostname search and grouping; detailed monthly Ransomware.live HTTP, DNS, TLS and proxy diagnostics; existing schema-10 state and API authentication retained. Unsigned Windows x64 build. Live provider access requires authorized credentials and validation."
+            gh release create v10.1.1 IndiaFraudWatch.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "India Fraud Watch v10.1.1" --notes "Canonical HTTPS Ransomware.live victims endpoint with trailing slash; retry obsolete HTTP 308 failures immediately; authentication, TLS protection and schema-10 state remain unchanged. Unsigned Windows x64 build. Live provider access requires authorized credentials and validation."
           fi

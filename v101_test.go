@@ -37,11 +37,11 @@ func TestV101BreachDiagnostics(t *testing.T){
  }{
   a:=newApp(t.TempDir());c:=defaults();c.Enabled[srcBreach]=true;c.Keys[srcBreach]="private-key-fixture"
   a.client=&http.Client{Transport:mockTransport(func(r *http.Request)(*http.Response,error){
-   if r.URL.Scheme!="https"||r.URL.Host!="api-pro.ransomware.live"||r.Header.Get("X-API-KEY")!=c.Keys[srcBreach]{t.Fatal("provider authentication or destination changed")}
+   if r.URL.Scheme!="https"||r.URL.Host!="api-pro.ransomware.live"||r.URL.Path!="/victims/"||r.Header.Get("X-API-KEY")!=c.Keys[srcBreach]{t.Fatal("provider authentication or destination changed")}
    if tc.err!=nil{return nil,tc.err};v:=mockJSON("invalid provider data with private-key-fixture");v.StatusCode=tc.status;return v,nil
   })}
   a.scanBreaches(context.Background(),c)
   h:=a.store.Health[srcBreach]
-  if h.State!="Error"||!strings.Contains(h.Detail,tc.want)||!strings.Contains(h.Detail,"api-pro.ransomware.live (HTTPS)")||strings.Contains(h.Detail,"private")||strings.Contains(h.Detail,"secret-example"){t.Fatalf("unexpected diagnostics: %+v",h)}
+  if h.State!="Error"||!strings.Contains(h.Detail,tc.want)||!strings.Contains(h.Detail,"api-pro.ransomware.live/victims/ (HTTPS)")||strings.Contains(h.Detail,"private")||strings.Contains(h.Detail,"secret-example"){t.Fatalf("unexpected diagnostics: %+v",h)}
  }
 }

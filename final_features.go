@@ -140,7 +140,7 @@ func (a *App) scanBreaches(ctx context.Context,c Config){
  for _,d:=range dates{
   if ctx.Err()!=nil{return}
   q:=url.Values{"country":{"IN"},"year":{fmt.Sprint(d.Year())},"month":{fmt.Sprintf("%02d",d.Month())}}
-  data,code,e:=request(ctx,a.client,"GET","https://api-pro.ransomware.live/victims?"+q.Encode(),nil,map[string]string{"X-API-KEY":c.Keys[srcBreach]})
+  data,code,e:=request(ctx,a.client,"GET","https://api-pro.ransomware.live/victims/?"+q.Encode(),nil,map[string]string{"X-API-KEY":c.Keys[srcBreach]})
   if e!=nil{bad++;failures=append(failures,d.Format("2006-01")+": "+e.Error());if code==401||code==403||code==429||code==407{break};continue}
   records,e:=parseBreachReports(data);if e!=nil{bad++;failures=append(failures,d.Format("2006-01")+": "+e.Error());continue};good++
   a.mu.Lock();if a.store.Breaches==nil{a.store.Breaches=map[string]BreachReport{}}
@@ -151,7 +151,7 @@ func (a *App) scanBreaches(ctx context.Context,c Config){
  }
  state:="Connected";if good==0&&bad>0{state="Error"}else if bad>0{state="Partial"}
  detail:=fmt.Sprintf("%d month queries succeeded; %d failed; %d India claims seen; %d financial-sector term matches",good,bad,retained,financial)
- if len(failures)>0{detail+=". "+strings.Join(failures," | ")+". Provider: api-pro.ransomware.live (HTTPS). Scheduled retry after the 6-hour source interval."}
+ if len(failures)>0{detail+=". "+strings.Join(failures," | ")+". Provider: api-pro.ransomware.live/victims/ (HTTPS). Scheduled retry after the 6-hour source interval."}
  a.health(srcBreach,state,detail,retained)
 }
 func (a *App) breachSummaryLocked()[]BreachReport{
