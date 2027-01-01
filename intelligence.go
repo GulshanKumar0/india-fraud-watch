@@ -260,8 +260,8 @@ func parseAPKFeed(data []byte,c Config)([]APKLead,error){
  }
  return out,nil
 }
-func (a *App) saveAPK(rec APKLead)bool{
- a.mu.Lock();defer a.mu.Unlock()
+func (a *App) saveAPK(rec APKLead)bool{a.mu.Lock();defer a.mu.Unlock();ok:=a.mergeAPKLocked(rec);if ok{a.saveLocked()};return ok}
+func (a *App) mergeAPKLocked(rec APKLead)bool{
  if a.store.APKs==nil{a.store.APKs=map[string]APKLead{}}
  old,exists:=a.store.APKs[rec.SHA256]
  if !exists&&len(a.store.APKs)>=5000{return false}
@@ -271,7 +271,7 @@ func (a *App) saveAPK(rec APKLead)bool{
   for _,s:=range old.Sources{rec.Sources=appendOnce(rec.Sources,s)}
   if strings.Contains(old.Result,rec.Result){rec.Result=old.Result}else if old.Result!=""&&!strings.Contains(rec.Result,old.Result)&&len(old.Result)<600{rec.Result=old.Result+" | "+rec.Result}
  }
- a.store.APKs[rec.SHA256]=rec;a.saveLocked();return true
+ a.store.APKs[rec.SHA256]=rec;return true
 }
 func (a *App) scanAPK(ctx context.Context,c Config){
  if ctx.Err()!=nil{return};if !c.Enabled[srcAPK]{a.health(srcAPK,"Disabled","Enable APK metadata discovery in settings",0);return}
@@ -281,7 +281,7 @@ func (a *App) scanAPK(ctx context.Context,c Config){
  data,_,e:=request(ctx,a.client,"POST","https://mb-api.abuse.ch/api/v1/",[]byte("query=get_file_type&file_type=apk&limit=100"),map[string]string{"Auth-Key":c.Keys[srcAPK],"Content-Type":"application/x-www-form-urlencoded"})
  if e!=nil{a.health(srcAPK,"Error",e.Error(),0);return}
  records,e:=parseAPKFeed(data,c);if e!=nil{a.health(srcAPK,"Error",e.Error(),0);return}
- kept,india:=0,0;for _,r:=range records{if a.saveAPK(r){kept++;if len(r.IndiaSignals)>0{india++}}}
+ kept,india:=0,0;a.mu.Lock();for _,r:=range records{if a.mergeAPKLocked(r){kept++;if len(r.IndiaSignals)>0{india++}}};a.saveLocked();a.mu.Unlock()
  a.health(srcAPK,"Connected",fmt.Sprintf("%d APK records; %d India/brand term matches; no samples downloaded",kept,india),kept)
 }
 func (a *App) verifyAPKHash(ctx context.Context,hash string,c Config)(string,error){

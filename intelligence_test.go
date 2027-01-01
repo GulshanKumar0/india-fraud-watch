@@ -85,8 +85,8 @@ func TestPassiveInfrastructure(t *testing.T){
 func TestUpgradeV3DataAndDefaultNewSources(t *testing.T){
  dir:=t.TempDir();old:=Store{Config:defaults(),Findings:map[string]Finding{"https://hdfcbank.example/":{URL:"https://hdfcbank.example/",Brand:"HDFC Bank",Status:"Reviewed: suspicious"}},References:[]VisualReference{{ID:"a",Brand:"HDFC Bank",Kind:"page",Pixels:[]byte{1,2,3}}},Schema:3}
  old.Config.Keys["VirusTotal"]="private-existing";data,_:=json.Marshal(old);os.WriteFile(filepath.Join(dir,"state.json"),data,0600)
- a:=newApp(dir);back,e:=os.ReadFile(filepath.Join(dir,"state.pre-v7.json"))
+ a:=newApp(dir);back,e:=os.ReadFile(filepath.Join(dir,"state.pre-v10.json"))
  if e!=nil||!bytes.Equal(data,back)||a.store.Config.Keys["VirusTotal"]!="private-existing"||len(a.store.References)!=1||len(a.store.Findings)!=1{t.Fatal("upgrade lost V3 data")}
  for _,n:=range featureSources{if a.store.Config.Enabled[n]{t.Fatalf("new source automatically enabled: %s",n)}}
- a.saveLocked();b:=newApp(dir);if b.store.Schema!=7||len(b.store.References)!=1{t.Fatal("V7 state not retained")}
+ a.saveLocked();b:=newApp(dir);if b.store.Schema!=10||len(b.store.References)!=1{t.Fatal("V10 state not retained")}
 }
